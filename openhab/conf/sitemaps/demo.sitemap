@@ -1,0 +1,43 @@
+sitemap demo label="Smart Home MC2 (Варіант 1)"
+{
+    Frame label="Потужність" {
+        Text item=PowerUsage label="Потужність [%d W]"
+        Text item=PowerRaw label="Raw [%d W]"
+        Text item=PowerMin label="Мін за годину [%.0f W]"
+        Text item=PowerMax label="Макс за годину [%.0f W]"
+        Text item=PowerAvg label="Середнє за годину [%.1f W]"
+        Text item=PowerAnomaly label="Аномалія [%s]" valuecolor=[ON="red", OFF="green"]
+        Text item=LastAnomaly label="Остання аномалія [%s]"
+        Text item=PowerStale label="Дані застаріли [%s]" valuecolor=[ON="orange", OFF="green"]
+    }
+
+    Frame label="Графіки" {
+        Chart item=PowerUsage label="Сирі дані потужності (год)" period=h refresh=5000
+        Chart item=PowerAvg label="Агрегат: середня потужність (год)" period=h refresh=5000
+    }
+
+    Frame label="Температура" {
+        Text item=CurrentTemp label="Температура [%.1f °C]"
+        Text item=TempMin label="Мін за годину [%.1f °C]"
+        Text item=TempMax label="Макс за годину [%.1f °C]"
+        Text item=TempAvg label="Середнє за годину [%.1f °C]"
+        Chart item=CurrentTemp label="Температура (год)" period=h refresh=5000
+    }
+
+    Frame label="Мобільний об'єкт та геозона" {
+        Text item=PhoneCoords label="Координати [%s]"
+        Text item=PhoneDistance label="Відстань до дому [%.0f m]"
+        Text item=GeofenceState label="Геозона [%s]"
+        Text item=PhoneStatus label="Статус трекера [%s]" valuecolor=[offline="red", online="green"]
+        Mapview item=PhoneLocation height=8
+    }
+
+    Frame label="Керування" {
+        Switch item=LivingLight label="Світло"
+        Slider item=LivingBrightness label="Яскравість [%d %%]"
+        Switch item=HeaterState label="Обігрівач"
+        Setpoint item=HeaterSetpoint label="Уставка [%.1f °C]" minValue=15 maxValue=28 step=0.5
+        Switch item=EcoMode label="Економ-режим"
+        Switch item=Alarm label="Тривога"
+    }
+}

@@ -1,0 +1,225 @@
+var java.util.List<Double> powerWindow = new java.util.ArrayList<Double>()
+
+rule "Ініціалізація станів при старті"
+when
+    System started
+then
+    PowerStale.postUpdate(OFF)
+    PowerAnomaly.postUpdate(OFF)
+    EcoMode.postUpdate(OFF)
+    Alarm.postUpdate(OFF)
+end
+
+rule "Автоматичне освітлення за рухом та освітленістю"
+when
+    Item LivingMotion changed to ON
+then
+    if (LivingLux.state !== NULL && LivingLux.state !== UNDEF) {
+        if ((LivingLux.state as Number).intValue < 50) {
+            LivingLightSet.sendCommand(ON)
+            LivingBrightness.sendCommand(70)
+            logInfo("Automation", "Рух і темно (<50 лк). Світло увімкнено на 70%")
+
+            createTimer(now.plusSeconds(30), [|
+                if (LivingMotion.state == OFF) {
+                    LivingLightSet.sendCommand(OFF)
+                    logInfo("Automation", "Руху немає. Світло вимкнено")
+                }
+            ])
+        } else {
+            logInfo("Automation", "Рух є, але достатньо світла ({} лк). Світло не вмикаємо", LivingLux.state)
+        }
+    }
+end
+
+rule "Режим Економ при відсутності руху"
+when
+    Item LivingMotion changed to OFF
+then
+    createTimer(now.plusMinutes(1), [|
+        if (LivingMotion.state == OFF && EcoMode.state != ON) {
+            logInfo("Automation", "Нікого немає. Активація режиму Економ (17°C)")
+            HeaterSetpoint.sendCommand(17.0)
+            EcoMode.sendCommand(ON)
+        }
+    ])
+end
+
+rule "Скасування режиму Економ при появі руху"
+when
+    Item LivingMotion changed to ON
+then
+    if (EcoMode.state == ON) {
+        logInfo("Automation", "Людина повернулася. Встановлюємо комфортні 21°C")
+        HeaterSetpoint.sendCommand(21.0)
+        EcoMode.sendCommand(OFF)
+    }
+end
+
+rule "Захист від перевантаження мережі"
+when
+    Item PowerUsage received update
+then
+    if (PowerUsage.state !== NULL && PowerUsage.state !== UNDEF) {
+        if ((PowerUsage.state as Number).intValue > 2500) {
+            if (Alarm.state != ON) {
+                logWarn("Security", "УВАГА: Потужність >2500 Вт. Очікуємо 15 секунд...")
+                Alarm.sendCommand(ON)
+
+                createTimer(now.plusSeconds(15), [|
+                    if (PowerUsage.state !== NULL && (PowerUsage.state as Number).intValue > 2500) {
+                        logWarn("Security", "КРИТИЧНЕ ПЕРЕВАНТАЖЕННЯ! Вимкнення обігрівача.")
+                        HeaterSet.sendCommand(OFF)
+                    } else {
+                        logInfo("Security", "Потужність впала до норми. Скасування тривоги.")
+                        Alarm.sendCommand(OFF)
+                    }
+                ])
+            }
+        } else {
+            if (Alarm.state == ON) {
+                logInfo("Security", "Потужність у нормі. Тривогу скасовано.")
+                Alarm.sendCommand(OFF)
+            }
+        }
+    }
+end
+
+rule "Фільтрація та оновлення потужності"
+when
+    Item PowerRaw received update
+then
+    if (PowerRaw.state !== NULL && PowerRaw.state !== UNDEF) {
+        try {
+            val double v = Double.parseDouble(PowerRaw.state.toString())
+            if (v < 0 || v > 6000) {
+                logWarn("Filter", "Некоректна потужність: {} Вт (поза межами 0..6000 Вт). Ігноруємо.", v)
+            } else {
+                PowerUsage.postUpdate(v)
+                PowerLastUpdate.postUpdate(new DateTimeType())
+            }
+        } catch (Exception e) {
+            logWarn("Filter", "Не вдалося розпарсити потужність: {}", PowerRaw.state)
+        }
+    }
+end
+
+rule "Фільтрація та оновлення температури"
+when
+    Item TempRaw received update
+then
+    if (TempRaw.state !== NULL && TempRaw.state !== UNDEF) {
+        try {
+            val double v = Double.parseDouble(TempRaw.state.toString())
+            if (v < -10 || v > 60) {
+                logWarn("Filter", "Некоректна температура: {} °C (поза межами -10..60). Ігноруємо.", v)
+            } else {
+                CurrentTemp.postUpdate(v)
+            }
+        } catch (Exception e) {
+            logWarn("Filter", "Не вдалося розпарсити температуру: {}", TempRaw.state)
+        }
+    }
+end
+
+rule "Перевірка пропусків даних потужності"
+when
+    Time cron "0/15 * * * * ?"
+then
+    if (PowerLastUpdate.state !== NULL && PowerLastUpdate.state !== UNDEF) {
+        val last = (PowerLastUpdate.state as DateTimeType).zonedDateTime
+        if (last.isBefore(now.minusSeconds(15))) {
+            if (PowerStale.state != ON) {
+                PowerStale.sendCommand(ON)
+                logWarn("DataGap", "Немає оновлень потужності більше 15 с (останнє: {})", last)
+            }
+        } else {
+            if (PowerStale.state != OFF) {
+                PowerStale.sendCommand(OFF)
+            }
+        }
+    }
+end
+
+rule "Агрегати за останню годину"
+when
+    Time cron "0 * * * * ?"
+then
+    val pHist = PowerUsage.getAllStatesBetween(now.minusHours(1), now, "rrd4j")
+    if (pHist !== null) {
+        var double pMin = Double.MAX_VALUE
+        var double pMax = -Double.MAX_VALUE
+        var double pSum = 0
+        var int pCount = 0
+        for (hi : pHist) {
+            try {
+                val double d = Double.parseDouble(hi.state.toString())
+                if (d < pMin) { pMin = d }
+                if (d > pMax) { pMax = d }
+                pSum += d
+                pCount += 1
+            } catch (Exception e) {}
+        }
+        if (pCount > 0) {
+            PowerMin.postUpdate(pMin)
+            PowerMax.postUpdate(pMax)
+            PowerAvg.postUpdate(pSum / pCount)
+            logInfo("Aggregates", "Потужність за годину: min={} max={} avg={} (n={})", pMin, pMax, pSum / pCount, pCount)
+        }
+    }
+
+    val tHist = CurrentTemp.getAllStatesBetween(now.minusHours(1), now, "rrd4j")
+    if (tHist !== null) {
+        var double tMin = Double.MAX_VALUE
+        var double tMax = -Double.MAX_VALUE
+        var double tSum = 0
+        var int tCount = 0
+        for (hi : tHist) {
+            try {
+                val double d = Double.parseDouble(hi.state.toString())
+                if (d < tMin) { tMin = d }
+                if (d > tMax) { tMax = d }
+                tSum += d
+                tCount += 1
+            } catch (Exception e) {}
+        }
+        if (tCount > 0) {
+            TempMin.postUpdate(tMin)
+            TempMax.postUpdate(tMax)
+            TempAvg.postUpdate(tSum / tCount)
+        }
+    }
+end
+
+rule "Виявлення аномалії потужності (z-score 3 sigma)"
+when
+    Item PowerUsage changed
+then
+    if (PowerUsage.state !== NULL && PowerUsage.state !== UNDEF) {
+        try {
+            val double cur = Double.parseDouble(PowerUsage.state.toString())
+            if (powerWindow.size() >= 10) {
+                var double sum = 0
+                for (Double d : powerWindow) { sum += d }
+                val double mean = sum / powerWindow.size()
+                var double varSum = 0
+                for (Double d : powerWindow) { varSum += Math.pow(d - mean, 2) }
+                val double sd = Math.sqrt(varSum / powerWindow.size())
+                if (sd > 80 && cur > mean + 3 * sd && cur > 1800 && PowerAnomaly.state != ON) {
+                    logWarn("Anomaly", "АНОМАЛІЯ: потужність {} Вт, середнє {}, sd {}, z={}", cur, mean, sd, (cur - mean) / sd)
+                    PowerAnomaly.sendCommand(ON)
+                    LastAnomaly.postUpdate(now.toString())
+                    createTimer(now.plusSeconds(60), [|
+                        PowerAnomaly.sendCommand(OFF)
+                    ])
+                }
+            }
+            powerWindow.add(cur)
+            if (powerWindow.size() > 30) {
+                powerWindow.remove(0)
+            }
+        } catch (Exception e) {
+            logWarn("Anomaly", "Помилка перевірки аномалії: {}", e.message)
+        }
+    }
+end

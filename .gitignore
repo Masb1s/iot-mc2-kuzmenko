@@ -1,0 +1,9 @@
+.env
+openhab/userdata/
+certs/*.key
+certs/*.csr
+certs/ca.srl
+__pycache__/
+*.pyc
+.vscode/
+.idea/

@@ -1,0 +1,45 @@
+Group SmartHome "Розумна квартира" <house>
+Group gLights "Освітлення" <lightbulb> (SmartHome)
+Group gClimate "Клімат" <heating> (SmartHome)
+Group gSensors "Датчики" <sensor> (SmartHome)
+Group gEnergy "Енергоспоживання" <energy> (SmartHome)
+Group gLocation "Геолокація" <move> (SmartHome)
+
+Number LivingLux "Освітленість [%d lx]" <sun> (gSensors) { channel="mqtt:topic:localBroker:living_lux:telemetry" }
+Switch LivingMotion "Рух [%s]" <motion> (gSensors) { channel="mqtt:topic:localBroker:living_motion:telemetry" }
+
+Switch LivingLight "Світло [%s]" <lightbulb> (gLights) { channel="mqtt:topic:localBroker:living_light:state" }
+Dimmer LivingBrightness "Яскравість [%d %%]" <slider> (gLights) { channel="mqtt:topic:localBroker:living_light:brightness" }
+Switch LivingLightSet { channel="mqtt:topic:localBroker:living_light:set" }
+
+Switch Alarm "ТРИВОГА [%s]" <alarm> (gSensors)
+
+Number TempRaw "Температура (raw) [%.1f °C]" <temperature> (gSensors) { channel="mqtt:topic:localBroker:climate:temperature" }
+Number CurrentTemp "Температура [%.1f °C]" <temperature> (gClimate)
+Number TempMin "Мін. темп. за годину [%.1f °C]" <chart> (gClimate)
+Number TempMax "Макс. темп. за годину [%.1f °C]" <chart> (gClimate)
+Number TempAvg "Середня темп. за годину [%.1f °C]" <chart> (gClimate)
+
+Switch HeaterState "Обігрівач [%s]" <fire> (gClimate) { channel="mqtt:topic:localBroker:heater:state" }
+Switch HeaterSet { channel="mqtt:topic:localBroker:heater:set" }
+Number HeaterSetpoint "Уставка [%.1f °C]" <temperature> (gClimate) { channel="mqtt:topic:localBroker:heater:setpoint" }
+
+Number PowerRaw "Потужність (raw) [%d W]" <energy> (gEnergy) { channel="mqtt:topic:localBroker:power:telemetry" }
+Number PowerUsage "Потужність [%d W]" <energy> (gEnergy)
+Number PowerMin "Мін. потужність за годину [%.1f W]" <chart> (gEnergy)
+Number PowerMax "Макс. потужність за годину [%.1f W]" <chart> (gEnergy)
+Number PowerAvg "Середня потужність за годину [%.1f W]" <chart> (gEnergy)
+
+Switch PowerAnomaly "Аномалія потужності [%s]" <alarm> (gEnergy)
+String LastAnomaly "Остання аномалія [%s]" <clock> (gEnergy)
+DateTime PowerLastUpdate "Оновлено [%1$tT]" <clock> (gEnergy)
+Switch PowerStale "Дані застаріли [%s]" <warning> (gEnergy)
+
+Switch EcoMode "Економ-режим [%s]" <price> (gClimate)
+
+String PhoneLocationRaw "GPS JSON [%s]" <network> (gLocation) { channel="mqtt:topic:localBroker:phone_gps:location_raw" }
+Location PhoneLocation "Смартфон мешканця" <phone> (gLocation)
+String PhoneCoords "Координати [%s]" <text> (gLocation)
+String PhoneStatus "Статус трекера [%s]" <network> (gLocation) { channel="mqtt:topic:localBroker:phone_gps:status" }
+Number PhoneDistance "Відстань до дому [%.0f m]" <distance> (gLocation)
+String GeofenceState "Геозона [%s]" <presence> (gLocation)

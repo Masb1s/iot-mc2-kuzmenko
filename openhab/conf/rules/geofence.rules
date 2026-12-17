@@ -1,0 +1,89 @@
+var boolean inHomeZone = false
+
+rule "Ініціалізація геозони"
+when
+    System started
+then
+    if (GeofenceState.state === NULL || GeofenceState.state === UNDEF) {
+        GeofenceState.postUpdate("UNKNOWN")
+    }
+end
+
+rule "Розбір GPS JSON у Location"
+when
+    Item PhoneLocationRaw changed
+then
+    if (PhoneLocationRaw.state !== NULL && PhoneLocationRaw.state !== UNDEF) {
+        try {
+            val String json = PhoneLocationRaw.state.toString()
+            val String latStr = transform("JSONPATH", "$.lat", json)
+            val String lonStr = transform("JSONPATH", "$.lon", json)
+            if (latStr !== null && lonStr !== null) {
+                PhoneLocation.postUpdate(latStr + "," + lonStr)
+                PhoneCoords.postUpdate(latStr + "," + lonStr)
+            }
+        } catch (Exception e) {
+            logWarn("Geofence", "Помилка розбору GPS JSON: {}", e.message)
+        }
+    }
+end
+
+rule "Розрахунок відстані до дому та геозона"
+when
+    Item PhoneLocation changed
+then
+    if (PhoneLocation.state !== NULL && PhoneLocation.state !== UNDEF) {
+        try {
+            val PointType phone = PhoneLocation.state as PointType
+            val double lat = phone.getLatitude().doubleValue()
+            val double lon = phone.getLongitude().doubleValue()
+
+            val double homeLat = 50.4501
+            val double homeLon = 30.5234
+            val double radiusMeters = 150.0
+
+            val double dLat = Math.toRadians(lat - homeLat)
+            val double dLon = Math.toRadians(lon - homeLon)
+            val double rLat1 = Math.toRadians(homeLat)
+            val double rLat2 = Math.toRadians(lat)
+
+            val double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rLat1) * Math.cos(rLat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2)
+            val double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+            val double dist = 6371000.0 * c
+
+            PhoneDistance.postUpdate(dist)
+
+            if (dist <= radiusMeters) {
+                if (!inHomeZone) {
+                    inHomeZone = true
+                    GeofenceState.postUpdate("INSIDE")
+                    logInfo("Geofence", "Вхід у геозону Дім. Комфорт 21°C, Економ OFF (dist={} m)", dist)
+                    HeaterSetpoint.sendCommand(21.0)
+                    EcoMode.sendCommand(OFF)
+                }
+            } else {
+                if (inHomeZone) {
+                    inHomeZone = false
+                    GeofenceState.postUpdate("OUTSIDE")
+                    logInfo("Geofence", "Вихід із геозони Дім. Економ 17°C (dist={} m)", dist)
+                    HeaterSetpoint.sendCommand(17.0)
+                    EcoMode.sendCommand(ON)
+                } else if (GeofenceState.state.toString() != "OUTSIDE") {
+                    GeofenceState.postUpdate("OUTSIDE")
+                }
+            }
+        } catch (Exception e) {
+            logWarn("Geofence", "Помилка обробки координат: {}", e.message)
+        }
+    }
+end
+
+rule "Трекер втратив зв'язок"
+when
+    Item PhoneStatus changed
+then
+    logInfo("Geofence", "Статус GPS-трекера: {}", PhoneStatus.state)
+    if (PhoneStatus.state.toString() == "offline") {
+        logWarn("Geofence", "УВАГА: GPS-трекер offline (Last Will)!")
+    }
+end

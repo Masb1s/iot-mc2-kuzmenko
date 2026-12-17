@@ -1,0 +1,15 @@
+Strategies {
+    everyMinute : "0 * * * * ?"
+}
+
+Items {
+    PowerUsage : strategy = everyMinute
+    CurrentTemp : strategy = everyMinute
+    PowerMin : strategy = everyMinute
+    PowerMax : strategy = everyMinute
+    PowerAvg : strategy = everyMinute
+    TempMin : strategy = everyMinute
+    TempMax : strategy = everyMinute
+    TempAvg : strategy = everyMinute
+    HeaterSetpoint : strategy = everyMinute
+}

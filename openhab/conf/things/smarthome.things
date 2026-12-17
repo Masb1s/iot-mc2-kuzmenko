@@ -1,0 +1,52 @@
+Bridge mqtt:broker:localBroker "Local MQTT Broker" [
+    host="mosquitto",
+    port=8883,
+    secure=true,
+    certificate="/openhab/certs/ca.crt",
+    hostnameValidated=false,
+    certificatepin=false,
+    publickeypin=false,
+    username="openhab",
+    password="OpenHabPass123",
+    clientID="openhab_mc1"
+] {
+    Thing topic living_lux "Освітленість вітальні" @ "Вітальня" {
+        Channels:
+            Type number : telemetry [ stateTopic="home/living_room/lux/telemetry", transformationPattern="JSONPATH:$.value" ]
+    }
+
+    Thing topic living_motion "Датчик руху вітальні" @ "Вітальня" {
+        Channels:
+            Type switch : telemetry [ stateTopic="home/living_room/motion/telemetry", transformationPattern="JSONPATH:$.value" ]
+    }
+
+    Thing topic living_light "Світло вітальні" @ "Вітальня" {
+        Channels:
+            Type switch : state [ stateTopic="home/living_room/light/state", transformationPattern="JSONPATH:$.state", commandTopic="home/living_room/light/set", formatBeforePublish="{\"state\":\"%s\"}" ]
+            Type dimmer : brightness [ stateTopic="home/living_room/light/state", transformationPattern="JSONPATH:$.brightness", commandTopic="home/living_room/light/set", formatBeforePublish="{\"brightness\":%s}" ]
+            Type switch : set [ commandTopic="home/living_room/light/set", formatBeforePublish="{\"state\":\"%s\"}" ]
+    }
+
+    Thing topic climate "Клімат" @ "Вітальня" {
+        Channels:
+            Type number : temperature [ stateTopic="home/main/climate/telemetry", transformationPattern="JSONPATH:$.value" ]
+    }
+
+    Thing topic heater "Обігрівач" @ "Вітальня" {
+        Channels:
+            Type switch : state [ stateTopic="home/living_room/heater/state", transformationPattern="JSONPATH:$.state", commandTopic="home/living_room/heater/set", formatBeforePublish="{\"state\":\"%s\"}" ]
+            Type switch : set [ commandTopic="home/living_room/heater/set", formatBeforePublish="{\"state\":\"%s\"}" ]
+            Type number : setpoint [ stateTopic="home/living_room/heater/state", transformationPattern="JSONPATH:$.setpoint", commandTopic="home/living_room/heater/set", formatBeforePublish="{\"setpoint\":%s}" ]
+    }
+
+    Thing topic power "Лічильник потужності" @ "Кухня" {
+        Channels:
+            Type number : telemetry [ stateTopic="home/main/power/telemetry", transformationPattern="JSONPATH:$.value" ]
+    }
+
+    Thing topic phone_gps "GPS смартфон мешканця" @ "Локація" {
+        Channels:
+            Type string : location_raw [ stateTopic="home/geolocation/phone/telemetry" ]
+            Type string : status [ stateTopic="home/geolocation/phone/status", transformationPattern="JSONPATH:$.status" ]
+    }
+}
